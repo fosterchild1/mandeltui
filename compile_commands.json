@@ -1,0 +1,21 @@
+[
+  {
+    "file": "src/Draw.cpp",
+    "arguments": [
+      "/usr/bin/g++",
+      "-std=c++20",
+      "-Wall",
+      "-Wextra",
+      "-Wshadow",
+      "-Werror",
+      "-Wpedantic",
+      "-Iinclude",
+      "-c",
+      "src/Draw.cpp",
+      "-o",
+      "build/Draw.o"
+    ],
+    "directory": "/home/fosterchild/Projects/mandelbrot",
+    "output": "build/Draw.o"
+  }
+]
