@@ -6,7 +6,7 @@ SRCEXT := cpp
 
 CXXFLAGS := -std=c++20 -Wall -Wextra -Wshadow -Werror -Wpedantic 
 LDFLAGS := -fsanitize=address,undefined
-INSTALLFLAGS := -std=c++20 -O2 -ffast-math
+INSTALLFLAGS := -std=c++20 -O3 -flto -ffast-math -march=native
 INC := -Iinclude
 
 TARGET := $(BINDIR)/mandelbrot

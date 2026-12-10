@@ -1,26 +1,33 @@
 #pragma once
 
 #include <cmath>
-#include <cstdint>
-#include <functional>
 
-class Complex {
-public:
+struct Complex {
     double real;
     double imag;
 
     Complex(double re, double im)
         : real(re), imag(im) {};
 
-    double Magnitude() {
+    double Magnitude() const {
         return std::hypot(real, imag);
     }
+
+    double MagnitudeSq() const {
+        return real * real + imag * imag;
+    }
+
+	void Square() {
+		double ri = real * imag;
+        real = real * real - imag * imag;
+		imag = ri + ri;
+	}
 
     // Operations
     // Addition
     Complex& operator+=(const Complex& addend) {
         real += addend.real; imag += addend.imag;
-        return *this;
+        return *this ;
     }
 
     Complex& operator+=(const double& addend) {
