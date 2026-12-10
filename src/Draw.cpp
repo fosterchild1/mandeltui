@@ -10,6 +10,20 @@
 
 const int THREAD_COUNT = std::thread::hardware_concurrency();
 
+bool init = false;
+void InitColors() {
+	if (init) return;
+	init = true;
+
+	init_color(1, 0, 0, 0);
+	init_pair(1, 1, 1);
+
+	for (int i = 2; i <= COLORS; i++) {
+		int a = i * 3;
+		init_color(i, a * 1000/255, a * 1000/255, a * 1000/255);
+		init_pair(i, i, i);
+	}
+}
 inline constexpr void SetFlag(STEP_RESULT& flag, STEP_RESULT value) {
 	flag = (flag > value ? flag : value);
 }
@@ -22,20 +36,20 @@ inline void RecursiveStep(Complex& hare, const Complex& tortoise, const Complex&
 	if (hare.MagnitudeSq() > 4.0) { SetFlag(flag, STEP_RESULT::DIVERGE); return; }
 }
 
-bool IsInside(Complex c) {
-	if (c.MagnitudeSq() > 4.0) return false;
+PlotResult PlotComplex(Complex c) {
+	PlotResult result = {.Converge = false, .Iterations = 0};
+	if (c.MagnitudeSq() > 4.0) return result;
 
-	int iter = 1000 + zoom/10;
+	uint64_t iter = 1000 + zoom/10;
 
 	// uses brents cycle algorithm to detect cycles	
-	int power = 4; // start at 4, because loop unrolls 4x
+	uint64_t power = 4; // start at 4, because loop unrolls 4x
 	Complex tortoise = c;	  // z_0
-	Complex hare = c * c + c; // z_1
+	Complex hare = c * c + c; // z_0
 	
-	int i = 0;
 	STEP_RESULT flag = STEP_RESULT::CONTINUE;
-	while (i < iter) {
-		if (i >= power) UNLIKELY {
+	while (result.Iterations < iter) {
+		if (result.Iterations >= power) UNLIKELY {
 			tortoise = hare;
 			power *= 2;
 		}
@@ -45,13 +59,14 @@ bool IsInside(Complex c) {
 		RecursiveStep(hare, tortoise, c, flag);
 		RecursiveStep(hare, tortoise, c, flag);
 
-		if (flag == STEP_RESULT::DIVERGE) UNLIKELY return false;
-		else if (flag == STEP_RESULT::CONVERGE) return true;
+		if (flag == STEP_RESULT::DIVERGE) UNLIKELY return result;
+		else if (flag == STEP_RESULT::CONVERGE) { result.Converge = true; return result; }
 
-		i += 4;
+		result.Iterations += 4;
 	}
 
-	return true;
+	result.Converge = true;
+	return result;
 }
 
 void DrawLine(int screenX, int maxX, int maxY) {
@@ -60,20 +75,23 @@ void DrawLine(int screenX, int maxX, int maxY) {
 		double imag = (screenY - maxY / 2.0) / maxY * 4.0 / zoom + posY;
 
 		Complex c = {real, imag};
-		if (!IsInside(c)) continue;
+		PlotResult result = PlotComplex(c);
 
-		mvaddch(screenY, screenX, '+');
+		int colorId = (result.Iterations % COLORS) + 2;
+		if (result.Converge)
+			colorId = 1;
+
+		mvaddch(screenY, screenX, '+' | COLOR_PAIR(colorId));
 	}
 }
 
 void DrawMandelbrot() {
+	InitColors();
 	int maxX = 0, maxY = 0;
 	getmaxyx(stdscr, maxY, maxX);
 
 	// double delta = zoom/100;
 	// double screenRatio = 30/zoom;
-	mvprintw(10, 10, "%.9f", zoom);
-
 	std::vector<std::thread> threads = {};
 	threads.reserve(maxX);
 
@@ -85,4 +103,6 @@ void DrawMandelbrot() {
 	for (std::thread& t : threads) {
 		if (t.joinable()) t.join();
 	}
+
+		mvprintw(10, 10, "%.9f", zoom);
 }
