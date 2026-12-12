@@ -1,16 +1,45 @@
 #include "Draw.hpp"
-#include "Classes/Complex.hpp"
+#include "Plot.hpp"
 #include "Controls.hpp"
-#include <immintrin.h>
+#include <math.h>
 #include <ncurses.h>
-#include <thread>
 #include <vector>
 
 #define UNLIKELY [[unlikely]]
 
-const int THREAD_COUNT = std::thread::hardware_concurrency();
-
 std::vector<PlotResult> screenBuf;
+std::vector<chtype> drawBuf;
+
+Color3 HSVToRGB(float h, float s, float v) {
+    h = std::fmod(h, 360.0f);
+    if (h < 0.0f) h += 360.0f;
+
+    float c = v * s;
+    float x = c * (1.0f - std::fabs(std::fmod(h / 60.0f, 2.0f) - 1.0f));
+    float m = v - c;
+
+    float r1 = 0.0f, g1 = 0.0f, b1 = 0.0f;
+
+    if (h < 60.0f) {
+        r1 = c; g1 = x; b1 = 0.0f;
+    } else if (h < 120.0f) {
+        r1 = x; g1 = c; b1 = 0.0f;
+    } else if (h < 180.0f) {
+        r1 = 0.0f; g1 = c; b1 = x;
+    } else if (h < 240.0f) {
+        r1 = 0.0f; g1 = x; b1 = c;
+    } else if (h < 300.0f) {
+        r1 = x; g1 = 0.0f; b1 = c;
+    } else {
+        r1 = c; g1 = 0.0f; b1 = x;
+    }
+
+	Color3 out;
+    out.R = (uint8_t)(std::round((r1 + m) * 255.0f));
+    out.G = (uint8_t)(std::round((g1 + m) * 255.0f));
+    out.B = (uint8_t)(std::round((b1 + m) * 255.0f));
+    return out;
+}
 
 bool init = false;
 void InitColors() {
@@ -22,89 +51,25 @@ void InitColors() {
 
     for (int i = 2; i <= COLORS; i++) {
         int a = i;
-        init_color(i, a * 1000 / 255, a * 1000 / 255, a * 1000 / 255);
+		Color3 rgb = HSVToRGB(a, 0.5, 0.7);
+        init_color(i, rgb.R * 1000 / 255, rgb.G * 1000 / 255, rgb.B * 1000 / 255);
         init_pair(i, i, i);
     }
 }
-
-inline constexpr void SetFlag(STEP_RESULT &flag, STEP_RESULT value) {
-    flag = (flag > value ? flag : value);
-}
-
-inline void RecursiveStep(Complex &hare, const Complex &tortoise,
-                          const Complex &c, STEP_RESULT &flag) {
-    hare.Square();
-    hare += c;
-
-    if (tortoise == hare) UNLIKELY {
-        SetFlag(flag, STEP_RESULT::CONVERGE);
-        return;
-    }
-
-    if (hare.MagnitudeSq() > 4.0) {
-        SetFlag(flag, STEP_RESULT::DIVERGE);
-        return;
-    }
-}
-
-PlotResult PlotComplex(Complex c) {
-    PlotResult result = {.Converge = false, .Iterations = 0};
-    if (c.MagnitudeSq() > 4.0) { return result; }
-    
-
-    uint64_t iter = 1000 + zoom / 10;
-
-    // uses brents cycle algorithm to detect cycles
-    uint64_t power = 4;       // start at 4, because loop unrolls 4x
-    Complex tortoise = c;     // z_0
-    Complex hare = c * c + c; // z_1
-
-    STEP_RESULT flag = STEP_RESULT::CONTINUE;
-    while (result.Iterations < iter) {
-        if (result.Iterations >= power) UNLIKELY {
-            tortoise = hare;
-            power *= 2;
-        }
-
-        RecursiveStep(hare, tortoise, c, flag);
-        RecursiveStep(hare, tortoise, c, flag);
-        RecursiveStep(hare, tortoise, c, flag);
-
-        if (flag == STEP_RESULT::DIVERGE) UNLIKELY return result;
-        else if (flag == STEP_RESULT::CONVERGE) { result.Converge = true; return result; }
-
-        result.Iterations += 4;
-    }
-
-    result.Converge = true;
-    return result;
-}
-
-void PlotLine(int screenX, int maxX, int maxY) {
-    for (int screenY = 0; screenY < maxY; screenY++) {
-        double real = (screenX - maxX / 2.0) / maxX * 4.0 * 1.4 / zoom + posX;
-        double imag = (screenY - maxY / 2.0) / maxY * 4.0 / zoom + posY;
-
-        Complex c = {real, imag};
-        PlotResult result = PlotComplex(c);
-
-        int idx = maxX * screenY + screenX;
-        screenBuf.at(idx) = std::move(result);
-    }
-}
-
 void DrawBuffer(std::vector<PlotResult>& buf, int maxX, int maxY) {
-    for (int screenX = 0; screenX < maxX; screenX++) {
-        for (int screenY = 0; screenY < maxY; screenY++) {
+	// draw one line at a time
+    for (int screenY = 0; screenY < maxY; screenY++) {
+		drawBuf.resize(maxX);	
+		for (int screenX = 0; screenX < maxX; screenX++) {
             int idx = maxX * screenY + screenX;
-            PlotResult result = buf.at(idx);
+            PlotResult result = buf[idx];
 
             int colorId = (result.Iterations % COLORS) + 2;
             if (result.Converge)
                 colorId = 1;
-        
-            mvaddch(screenY, screenX, '+' | COLOR_PAIR(colorId));
+			drawBuf[screenX] = '+' | COLOR_PAIR(colorId);
         }
+		mvaddchnstr(screenY, 0, drawBuf.data(), drawBuf.size());
     }
 }
 
@@ -113,22 +78,9 @@ void DrawMandelbrot() {
     int maxX = 0, maxY = 0;
     getmaxyx(stdscr, maxY, maxX);
 
-    // compute points
-    std::vector<std::thread> threads = {};
-    threads.reserve(maxX);
-    
-    screenBuf.resize(maxX * maxY);
-
-    for (int screenX = 0; screenX < maxX; screenX++) {
-        std::thread t(PlotLine, screenX, maxX, maxY);
-        threads.emplace_back(std::move(t));
-    }
-
-    // await threads
-    for (std::thread &t : threads) {
-        if (t.joinable())
-            t.join();
-    }
+	// plot
+	screenBuf.resize(maxX * maxY);
+	PlotBuffer(screenBuf, maxX, maxY);
 
     // draw result
     DrawBuffer(screenBuf, maxX, maxY);
