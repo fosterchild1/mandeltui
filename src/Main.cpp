@@ -21,9 +21,6 @@ void InitNcurses() {
 }
 
 int main() {
-	mpf_set_default_prec(256); // 256bit precision for mpf_t
-	// TODO: set default precision dynamically, higher levels dont need 256 bit precision
-
     InitNcurses();
     InitControlKeybinds();
 

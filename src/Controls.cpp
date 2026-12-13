@@ -3,13 +3,14 @@
 #include <stdlib.h>
 #include <gmpxx.h>
 
+static constexpr mp_bitcnt_t POS_ACCURACY = 256;
 static std::array<std::function<void()>, 512> bindFunctions;
 
-double posX = 0; double posY = 0;
-double zoom = 1;
+mpf_class posX(0, POS_ACCURACY); mpf_class posY(0, POS_ACCURACY);
+mpf_class zoom(1, POS_ACCURACY);
 
 void MoveUp() {
-    posY += 0.1 / zoom;
+    posY += 1 / zoom / 10;
 }
 
 void MoveDown() {

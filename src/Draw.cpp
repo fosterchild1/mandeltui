@@ -1,3 +1,4 @@
+#include "Fractals/Mandelbrot.hpp"
 #include "Draw.hpp"
 #include "Plot.hpp"
 #include "Controls.hpp"
@@ -80,10 +81,10 @@ void DrawMandelbrot() {
 
 	// plot
 	screenBuf.resize(maxX * maxY);
-	PlotBuffer(screenBuf, maxX, maxY);
+	Mandelbrot::PlotBuffer(screenBuf, maxX, maxY);
 
     // draw result
     DrawBuffer(screenBuf, maxX, maxY);
 
-    mvprintw(10, 10, "%.9f", zoom);
+    mvprintw(10, 10, "%.12f", zoom.get_d());
 }
