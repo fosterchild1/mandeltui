@@ -1,11 +1,10 @@
 #include "Plot.hpp"
+#include "Classes/Fractal.hpp"
 #include "Classes/Complex.hpp"
+#include "Classes/BigComplex.hpp"
 #include "Controls.hpp"
 #include <thread>
-
-#define UNLIKELY [[unlikely]]
-
-constexpr float TERM_FONT_RATIO = 1.4; // characters are taller than they are wide
+#include <gmpxx.h>
 
 inline constexpr void SetFlag(STEP_RESULT &flag, STEP_RESULT value) {
     flag = (flag > value ? flag : value);
@@ -13,21 +12,25 @@ inline constexpr void SetFlag(STEP_RESULT &flag, STEP_RESULT value) {
 
 inline void RecursiveStep(Complex &hare, const Complex &tortoise,
                           const Complex &c, STEP_RESULT &flag) {
-    hare.Square();
-    hare += c;
 
-    if (tortoise == hare) UNLIKELY {
-        SetFlag(flag, STEP_RESULT::CONVERGE);
+	double realSq = hare.real * hare.real;
+	double imagSq = hare.imag * hare.imag;
+
+    if (realSq + imagSq > 4.0) { // MagnitudeSq() > 4.0
+        SetFlag(flag, STEP_RESULT::DIVERGE);
         return;
     }
+	
+	hare.SquareCached(realSq, imagSq);
+    hare += c;
 
-    if (hare.MagnitudeSq() > 4.0) {
-        SetFlag(flag, STEP_RESULT::DIVERGE);
+	if (tortoise == hare) UNLIKELY {
+        SetFlag(flag, STEP_RESULT::CONVERGE);
         return;
     }
 }
 
-__attribute__((noinline))
+__attribute__((noinline)) // temp
 PlotResult PlotComplex(Complex& c) {
     PlotResult result = {.Converge = false, .Iterations = 0};
     if (c.MagnitudeSq() > 4.0) { return result; } 
@@ -49,6 +52,7 @@ PlotResult PlotComplex(Complex& c) {
         RecursiveStep(hare, tortoise, c, flag);
         RecursiveStep(hare, tortoise, c, flag);
         RecursiveStep(hare, tortoise, c, flag);
+	    RecursiveStep(hare, tortoise, c, flag);
 
         if (flag == STEP_RESULT::DIVERGE) UNLIKELY return result;
         else if (flag == STEP_RESULT::CONVERGE) { result.Converge = true; return result; }
@@ -58,6 +62,10 @@ PlotResult PlotComplex(Complex& c) {
 
     result.Converge = true;
     return result;
+}
+
+PlotResult PlotHighPrec(BigComplex& c) {
+
 }
 
 void PlotLine(std::vector<PlotResult>& buf, int screenY,
@@ -73,7 +81,11 @@ void PlotLine(std::vector<PlotResult>& buf, int screenY,
         double imag = (screenY - maxY / 2.0) * imagRatio + posY;
 
         Complex c = {real, imag};
-        PlotResult result = PlotComplex(c);
+        PlotResult result;
+		if (real < -2 || real > 0.5 || imag < -1.25 || imag > 1.25) // outside the set
+			result = {.Converge = false, .Iterations = 0};
+		else 
+			result = PlotComplex(c);
 
         buf[lineStartIdx + screenX] = std::move(result);
     }

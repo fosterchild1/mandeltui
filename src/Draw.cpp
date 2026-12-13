@@ -5,17 +5,16 @@
 #include <ncurses.h>
 #include <vector>
 
-#define UNLIKELY [[unlikely]]
-
 std::vector<PlotResult> screenBuf;
 std::vector<chtype> drawBuf;
 
 Color3 HSVToRGB(float h, float s, float v) {
-    h = std::fmod(h, 360.0f);
+	// normalize hue
+	h = fmod(h, 360.0f);
     if (h < 0.0f) h += 360.0f;
 
     float c = v * s;
-    float x = c * (1.0f - std::fabs(std::fmod(h / 60.0f, 2.0f) - 1.0f));
+    float x = c * (1.0f - fabs(fmod(h / 60.0f, 2.0f) - 1.0f));
     float m = v - c;
 
     float r1 = 0.0f, g1 = 0.0f, b1 = 0.0f;
@@ -35,9 +34,9 @@ Color3 HSVToRGB(float h, float s, float v) {
     }
 
 	Color3 out;
-    out.R = (uint8_t)(std::round((r1 + m) * 255.0f));
-    out.G = (uint8_t)(std::round((g1 + m) * 255.0f));
-    out.B = (uint8_t)(std::round((b1 + m) * 255.0f));
+    out.R = (uint8_t)(round((r1 + m) * 255.0f));
+    out.G = (uint8_t)(round((g1 + m) * 255.0f));
+    out.B = (uint8_t)(round((b1 + m) * 255.0f));
     return out;
 }
 
@@ -66,7 +65,8 @@ void DrawBuffer(std::vector<PlotResult>& buf, int maxX, int maxY) {
 
             int colorId = (result.Iterations % COLORS) + 2;
             if (result.Converge)
-                colorId = 1;
+				colorId = 1;
+
 			drawBuf[screenX] = '+' | COLOR_PAIR(colorId);
         }
 		mvaddchnstr(screenY, 0, drawBuf.data(), drawBuf.size());

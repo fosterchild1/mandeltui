@@ -2,13 +2,12 @@
 #include <locale.h>
 #include "Controls.hpp"
 #include "Draw.hpp"
+#include <gmpxx.h>
 
-void initcurses() {
+void InitNcurses() {
     setlocale(LC_ALL, "");
     setlocale(LC_NUMERIC, "C");
-
     initscr();
-    noecho();
     cbreak(); 
     curs_set(0);
 
@@ -17,20 +16,22 @@ void initcurses() {
         use_default_colors();
     }
 
-    nodelay(stdscr, TRUE);
+    //nodelay(stdscr, TRUE); the set should not be rerendered if no controls got changed
     keypad(stdscr, TRUE);
 }
 
 int main() {
-    initcurses();
-    InitBinds();
+	mpf_set_default_prec(256); // 256bit precision for mpf_t
+	// TODO: set default precision dynamically, higher levels dont need 256 bit precision
 
-    while (true) {
+    InitNcurses();
+    InitControlKeybinds();
+
+    while (true || napms(10)) {
+		erase();
+
         DrawMandelbrot();
-        HandleInput();
-
-        napms(10);
-        erase();
+        HandleInput(getch());
     }
     endwin();
     return 0;

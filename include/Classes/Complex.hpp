@@ -23,6 +23,13 @@ struct Complex {
 		imag = ri + ri;
 	}
 
+	// Square from two already squared values
+	constexpr void SquareCached(const double& realSq, const double& imagSq) {
+		double ri = real * imag;
+		real = realSq - imagSq;
+		imag = ri + ri;
+	}
+
     // Operations
     // Addition
     Complex& operator+=(const Complex& addend) {

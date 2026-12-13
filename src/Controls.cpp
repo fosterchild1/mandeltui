@@ -1,6 +1,7 @@
 #include <ncurses.h>
 #include <functional>
 #include <stdlib.h>
+#include <gmpxx.h>
 
 static std::array<std::function<void()>, 512> bindFunctions;
 
@@ -16,11 +17,11 @@ void MoveDown() {
 }
 
 void MoveLeft() {
-    posX += 0.1 / zoom;
+    posX -= 0.1 / zoom;
 }
 
 void MoveRight() {
-    posX -= 0.1 / zoom;
+    posX += 0.1 / zoom;
 }
 
 void ZoomIn() {
@@ -31,7 +32,7 @@ void ZoomOut() {
     zoom /= 0.9;
 }
 
-void InitBinds() {
+void InitControlKeybinds() {
     bindFunctions[KEY_UP] = MoveUp;
     bindFunctions[KEY_DOWN] = MoveDown;
     bindFunctions[KEY_RIGHT] = MoveRight;
@@ -41,10 +42,7 @@ void InitBinds() {
     bindFunctions['o'] = ZoomOut;
 }
 
-void HandleInput() {
-    int ip = getch();
-    if (ip == ERR) return;
-
+void HandleInput(int ip) {
     if (ip >= 0 && ip < 512 && bindFunctions[ip] != NULL) {
         bindFunctions[ip]();
     }

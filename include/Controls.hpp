@@ -3,6 +3,6 @@
 extern double posX; extern double posY;
 extern double zoom;
 
-void InitBinds();
+void InitControlKeybinds();
 
-void HandleInput();
+void HandleInput(int ip);
