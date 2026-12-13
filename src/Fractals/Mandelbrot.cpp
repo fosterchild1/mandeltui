@@ -12,7 +12,8 @@ inline constexpr void SetFlag(STEP_RESULT &flag, STEP_RESULT value) {
 }
 
 inline void RecursiveStep(BigComplex &hare, const BigComplex &tortoise,
-                          const BigComplex &c, STEP_RESULT& flag) {
+                          const BigComplex &c, STEP_RESULT& flag,
+						  std::vector<Complex>& referenceOrbit) {
 
 	hare.RealSq(hare.scratch2);
 	hare.ImagSq(hare.scratch3);
@@ -30,50 +31,44 @@ inline void RecursiveStep(BigComplex &hare, const BigComplex &tortoise,
 	hare.SquareCached(hare.scratch2, hare.scratch3);
     hare += c;
 
+	Complex approx = { mpf_get_d(hare.real), mpf_get_d(hare.imag)};
+	referenceOrbit.emplace_back(approx);
+
 	if (tortoise == hare) UNLIKELY {
         SetFlag(flag, STEP_RESULT::CONVERGE);
         return;
     }
 }
 
-PlotResult Mandelbrot::PlotComplex(Complex& c) {
+PlotResult Mandelbrot::PlotApprox(const Complex& c, const Complex& cRef, 
+								  const std::vector<Complex>& referenceOrbit) {
+
     PlotResult result = {.Converge = false, .Iterations = 0};
     if (c.MagnitudeSq() > 4.0) { return result; } 
 
-    uint64_t iter = 1000 + zoom.get_d() / 10;
+    uint64_t iter = std::min<uint64_t>(1000 + zoom.get_d() / 10, referenceOrbit.size());
 
-    // uses brents cycle algorithm to detect cycles
-    uint64_t power = 4;       // start at 4, because loop unrolls 4x
-    Complex tortoise = c;     // z_0
-    Complex hare = c * c + c; // z_1
+    Complex eps = {0, 0}; // eps_0 = 0
+	Complex delta = c - cRef;
 
-    STEP_RESULT flag = STEP_RESULT::CONTINUE;
-    while (result.Iterations < iter) {
-        if (result.Iterations >= power) UNLIKELY {
-            tortoise = hare;
-            power *= 2;
-        }
+	for (uint64_t i = 0; i < iter; i++) {
+		double mag = (referenceOrbit[i] + eps).MagnitudeSq(); 
+		if (mag > 4.0) return result;
+		//if (mag < eps.MagnitudeSq()) {result.Converge = true; return result;}
 
-        /*RecursiveStep(hare, tortoise, c, flag);
-        RecursiveStep(hare, tortoise, c, flag);
-        RecursiveStep(hare, tortoise, c, flag);
-	    RecursiveStep(hare, tortoise, c, flag);
-		*/
-        if (flag == STEP_RESULT::DIVERGE) UNLIKELY return result;
-        else if (flag == STEP_RESULT::CONVERGE) { result.Converge = true; return result; }
-
-        result.Iterations += 4;
+		eps = referenceOrbit[i]*eps*2.0 + eps*eps + delta;
+		result.Iterations++;
     }
 
     result.Converge = true;
     return result;
 }
 
-PlotResult Mandelbrot::PlotHighPrec(BigComplex& c) {
+PlotResult Mandelbrot::PlotHighPrec(BigComplex& c, std::vector<Complex>& referenceOrbit) {
 	PlotResult result = {.Converge = false, .Iterations = 0};
 
-	c.MagnitudeSq(c.scratch1); // c.magnitude > 2
-	if (mpf_cmp_d(c.scratch1, 4.0) > 0) { return result; }
+	c.MagnitudeSq(c.scratch2); // c.magnitude > 2
+	if (mpf_cmp_d(c.scratch2, 4.0) > 0) { return result; }
 
 	uint64_t iter = 1000 + zoom.get_d() / 10;
 
@@ -88,10 +83,10 @@ PlotResult Mandelbrot::PlotHighPrec(BigComplex& c) {
             power *= 2;
         }
 
-        RecursiveStep(hare, tortoise, c, flag);
-        RecursiveStep(hare, tortoise, c, flag);
-        RecursiveStep(hare, tortoise, c, flag);
-	    RecursiveStep(hare, tortoise, c, flag);
+        RecursiveStep(hare, tortoise, c, flag, referenceOrbit);
+        RecursiveStep(hare, tortoise, c, flag, referenceOrbit);
+        RecursiveStep(hare, tortoise, c, flag, referenceOrbit);
+	    RecursiveStep(hare, tortoise, c, flag, referenceOrbit);
 
         if (flag == STEP_RESULT::DIVERGE) UNLIKELY return result;
         else if (flag == STEP_RESULT::CONVERGE) { result.Converge = true; return result; }
@@ -109,23 +104,27 @@ void PlotLine(std::vector<PlotResult>& buf, int screenY) {
 	mpf_class realRatio = 1.0/maxX * 4.0 * TERM_FONT_RATIO / zoom;
 	mpf_class imagRatio = 1.0/maxY * 4.0 / zoom;
 
-	BigComplex c = {0, 0}; // reuse c, imag and real to avoid allocations
-
     mpf_class imag = (screenY - maxY / 2.0) * imagRatio + posY;
 	mpf_class real = (0 - maxX / 2.0) * realRatio + posX;
+		
+	// reference orbit 
+	mpf_class realRef = real + realRatio * maxX/2;
+	BigComplex cRef = {0, 0};
+	mpf_set(cRef.real, realRef.get_mpf_t()); mpf_set(cRef.imag, imag.get_mpf_t());
+
+	Complex cRefApprox = {mpf_get_d(cRef.real), mpf_get_d(cRef.imag)};
+
+	std::vector<Complex> referenceOrbit;
+	Mandelbrot::PlotHighPrec(cRef, referenceOrbit);
 
     for (int screenX = 0; screenX < maxX; screenX++) {
 		// get complex number
-		real += realRatio;
-		mpf_set(c.real, real.get_mpf_t()); mpf_set(c.imag, imag.get_mpf_t());
+		Complex c = {real.get_d(), imag.get_d()};
 
-        PlotResult result;
-		if (real < -2 || real > 0.5 || imag < -1.25 || imag > 1.25) // outside the set
-			result = {.Converge = false, .Iterations = 0};
-		else 
-			result = Mandelbrot::PlotHighPrec(c);
-
+        PlotResult result = Mandelbrot::PlotApprox(c, cRefApprox, referenceOrbit);;
         buf[lineStartIdx + screenX] = std::move(result);
+
+		real += realRatio;
     }
 }
 

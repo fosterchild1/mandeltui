@@ -4,7 +4,9 @@
 #include <vector>
 
 namespace Mandelbrot {
-	PlotResult PlotComplex(Complex& c);
-	PlotResult PlotHighPrec(BigComplex& c);
+	PlotResult PlotApprox(const Complex& c, const Complex& cRef,
+						  const std::vector<Complex>& referenceOrbit);
+
+	PlotResult PlotHighPrec(BigComplex& c, std::vector<Complex>& referenceOrbit);
 	void PlotBuffer(std::vector<PlotResult>& buf, int Xaxx, int Ymax);
 }
