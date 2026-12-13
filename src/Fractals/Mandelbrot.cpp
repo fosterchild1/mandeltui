@@ -74,7 +74,7 @@ PlotResult Mandelbrot::PlotHighPrec(BigComplex& c, std::vector<Complex>& referen
 
 	uint64_t power = 4;
 	BigComplex tortoise = c;
-	BigComplex hare = c*c+c;
+	BigComplex hare = c;
 
     STEP_RESULT flag = STEP_RESULT::CONTINUE;
     while (result.Iterations < iter) {
@@ -98,7 +98,7 @@ PlotResult Mandelbrot::PlotHighPrec(BigComplex& c, std::vector<Complex>& referen
     return result;
 }
 
-void PlotLine(std::vector<PlotResult>& buf, int screenY) {
+void PlotLine(std::vector<PlotResult>& buf, int screenY, std::vector<Complex>& referenceOrbit, Complex& cRefApprox) {
 	int lineStartIdx = maxX * screenY;
 
 	mpf_class realRatio = 1.0/maxX * 4.0 * TERM_FONT_RATIO / zoom;
@@ -106,16 +106,6 @@ void PlotLine(std::vector<PlotResult>& buf, int screenY) {
 
     mpf_class imag = (screenY - maxY / 2.0) * imagRatio + posY;
 	mpf_class real = (0 - maxX / 2.0) * realRatio + posX;
-		
-	// reference orbit 
-	mpf_class realRef = real + realRatio * maxX/2;
-	BigComplex cRef = {0, 0};
-	mpf_set(cRef.real, realRef.get_mpf_t()); mpf_set(cRef.imag, imag.get_mpf_t());
-
-	Complex cRefApprox = {mpf_get_d(cRef.real), mpf_get_d(cRef.imag)};
-
-	std::vector<Complex> referenceOrbit;
-	Mandelbrot::PlotHighPrec(cRef, referenceOrbit);
 
     for (int screenX = 0; screenX < maxX; screenX++) {
 		// get complex number
@@ -127,7 +117,7 @@ void PlotLine(std::vector<PlotResult>& buf, int screenY) {
 		real += realRatio;
     }
 }
-
+#include <iostream>
 void Mandelbrot::PlotBuffer(std::vector<PlotResult>& buf, int Xmax, int Ymax) {
 	maxX = Xmax; maxY = Ymax;
 
@@ -136,11 +126,37 @@ void Mandelbrot::PlotBuffer(std::vector<PlotResult>& buf, int Xmax, int Ymax) {
     // compute points
     std::vector<std::thread> threads = {};
     threads.reserve(maxX);
-     
+
+	uint64_t maxRefIteration = 0;
+	std::vector<Complex> refOrbit;
+	Complex cRefApprox = {0, 0};
+
     for (int screenY = 0; screenY < maxY; screenY++) {
-        std::thread t(PlotLine, std::ref(buf), screenY);
-        threads.emplace_back(std::move(t));
+		mpf_class realRatio = 1.0/maxX * 4.0 * TERM_FONT_RATIO / zoom;
+		mpf_class imagRatio = 1.0/maxY * 4.0 / zoom;
+
+		mpf_class imag = (screenY - maxY / 2.0) * imagRatio + posY;
+		mpf_class real = (0 - maxX / 2.0) * realRatio + posX;
+		
+		// reference orbit 
+		mpf_class realRef = real + realRatio * maxX/2;
+		BigComplex cRef = {0, 0};
+		mpf_set(cRef.real, realRef.get_mpf_t()); mpf_set(cRef.imag, imag.get_mpf_t());
+		Complex cRefApprox2 = {mpf_get_d(cRef.real), mpf_get_d(cRef.imag)};
+		std::vector<Complex> referenceOrbit = {{0, 0}, cRefApprox2};
+		PlotResult r = Mandelbrot::PlotHighPrec(cRef, referenceOrbit);
+		if (r.Iterations > maxRefIteration) {
+			maxRefIteration = r.Iterations;
+			refOrbit = std::move(referenceOrbit);
+			cRefApprox = cRefApprox2;
+		}
     }
+
+	std::cout << maxRefIteration << '\n';
+	for (int screenY = 0; screenY < maxY; screenY++) {
+		std::thread t(PlotLine, std::ref(buf), screenY, std::ref(refOrbit), std::ref(cRefApprox));
+        threads.emplace_back(std::move(t));
+	}
 
     // await threads
     for (std::thread &t : threads) {
