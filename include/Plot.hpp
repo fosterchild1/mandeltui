@@ -22,3 +22,5 @@ typedef struct {
 } PlotResult;
 
 std::tuple<std::vector<Complex>, BigComplex> FindInitialRefPoint();
+
+void PlotBuffer(std::vector<PlotResult>& buf, std::vector<Complex>& refPoint, BigComplex& cRefApprox);

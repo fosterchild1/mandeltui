@@ -8,5 +8,5 @@ namespace Mandelbrot {
 
 	PlotResult PlotHighPrec(BigComplex& c, std::vector<Complex>& referenceOrbit);
 
-	void PlotBuffer(std::vector<PlotResult>& buf, std::vector<Complex>& refPoint, BigComplex& cRefApprox);
+	void PlotLine(std::vector<PlotResult>& buf, int screenY, std::vector<Complex>& referenceOrbit, BigComplex& cRefApprox);
 }

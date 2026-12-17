@@ -3,6 +3,7 @@
 #include "Plot.hpp"
 #include "Draw.hpp"
 #include "Controls.hpp"
+#include <thread>
 
 std::tuple<std::vector<Complex>, BigComplex> FindInitialRefPoint() {
 	// TODO : refactor loop
@@ -33,4 +34,20 @@ std::tuple<std::vector<Complex>, BigComplex> FindInitialRefPoint() {
     }
 
 	return std::make_tuple(std::move(refPoint), std::move(cRefApprox));
+}
+
+void PlotBuffer(std::vector<PlotResult>& buf, std::vector<Complex>& refPoint, BigComplex& cRefApprox) {
+	// compute points
+    std::vector<std::thread> threads = {};
+    threads.reserve(scrHeight);
+
+	for (int screenY = 0; screenY < scrHeight; screenY++) {
+		std::thread t(Mandelbrot::PlotLine, std::ref(buf), screenY, std::ref(refPoint), std::ref(cRefApprox));
+        threads.emplace_back(std::move(t));
+	}
+
+    // await threads
+    for (std::thread &t : threads) {
+        if (t.joinable()) t.join();
+    }
 }

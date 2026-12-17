@@ -86,7 +86,7 @@ void DrawFractal() {
 	auto [refPoint, cRefApprox] = FindInitialRefPoint();
 	
 	screenBuf.resize(scrWidth * scrHeight);
-	Mandelbrot::PlotBuffer(screenBuf, refPoint, cRefApprox);
+	PlotBuffer(screenBuf, refPoint, cRefApprox);
 
     // draw result
     DrawBuffer(screenBuf);

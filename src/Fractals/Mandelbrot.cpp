@@ -2,12 +2,15 @@
 #include "Controls.hpp"
 #include "Draw.hpp"
 #include <gmp.h>
-#include <thread>
 
 using namespace Mandelbrot;
 
-inline constexpr void SetFlag(STEP_RESULT &flag, STEP_RESULT value) {
+constexpr void SetFlag(STEP_RESULT &flag, STEP_RESULT value) {
     flag = (flag > value ? flag : value);
+}
+
+constexpr int CalcIterations(double n) {
+	return 1000 + 10*pow(log10(n), 1.5);
 }
 
 inline void RecursiveStep(BigComplex &hare, const BigComplex &tortoise,
@@ -45,7 +48,7 @@ PlotResult Mandelbrot::PlotApprox(const Complex& delta, const std::vector<Comple
     PlotResult result = {.Converge = false, .Iterations = 0};
     //if (c.MagnitudeSq() > 4.0) { return result; } 
 
-    uint64_t iter = std::min<uint64_t>(1000 + zoom.get_d() / 10, referenceOrbit.size());
+    uint64_t iter = std::min<uint64_t>(CalcIterations(zoom.get_d()), referenceOrbit.size());
 
     Complex eps = {0, 0}; // eps_0 = 0
 	
@@ -72,7 +75,7 @@ PlotResult Mandelbrot::PlotHighPrec(BigComplex& c, std::vector<Complex>& referen
 	c.MagnitudeSq(c.scratch2); // c.magnitude > 2
 	if (mpf_cmp_d(c.scratch2, 4.0) > 0) { return result; }
 
-	uint64_t iter = 1000 + zoom.get_d() / 10;
+	uint64_t iter = CalcIterations(zoom.get_d());
 
 	uint64_t power = 4;
 	BigComplex tortoise = c;
@@ -100,7 +103,7 @@ PlotResult Mandelbrot::PlotHighPrec(BigComplex& c, std::vector<Complex>& referen
     return result;
 }
 
-void PlotLine(std::vector<PlotResult>& buf, int screenY, std::vector<Complex>& referenceOrbit, BigComplex& cRefApprox) {
+void Mandelbrot::PlotLine(std::vector<PlotResult>& buf, int screenY, std::vector<Complex>& referenceOrbit, BigComplex& cRefApprox) {
 	int lineStartIdx = scrWidth * screenY;
 
 	mpf_class realRatio = 1.0/scrWidth * 4.0 * TERM_FONT_RATIO / zoom;
@@ -109,11 +112,10 @@ void PlotLine(std::vector<PlotResult>& buf, int screenY, std::vector<Complex>& r
     mpf_class imag = (screenY - scrHeight / 2.0) * imagRatio + posY;
 	mpf_class real = (0 - scrWidth / 2.0) * realRatio + posX;
 
+	mpf_t deltaReal, deltaImag; mpf_init(deltaReal); mpf_init(deltaImag);
+
     for (int screenX = 0; screenX < scrWidth; screenX++) {
 		// get complex number
-		mpf_t deltaReal, deltaImag;
-		mpf_init(deltaReal); mpf_init(deltaImag);
-
 		mpf_sub(deltaReal, real.get_mpf_t(), cRefApprox.real);
 		mpf_sub(deltaImag, imag.get_mpf_t(), cRefApprox.imag);
 		Complex delta = { mpf_get_d(deltaReal), mpf_get_d(deltaImag)};
@@ -123,20 +125,6 @@ void PlotLine(std::vector<PlotResult>& buf, int screenY, std::vector<Complex>& r
 
 		real += realRatio;
     }
-}
 
-void Mandelbrot::PlotBuffer(std::vector<PlotResult>& buf, std::vector<Complex>& refPoint, BigComplex& cRefApprox) {
-    // compute points
-    std::vector<std::thread> threads = {};
-    threads.reserve(scrHeight);
-
-	for (int screenY = 0; screenY < scrHeight; screenY++) {
-		std::thread t(PlotLine, std::ref(buf), screenY, std::ref(refPoint), std::ref(cRefApprox));
-        threads.emplace_back(std::move(t));
-	}
-
-    // await threads
-    for (std::thread &t : threads) {
-        if (t.joinable()) t.join();
-    }
+	mpf_clear(deltaReal); mpf_clear(deltaImag);
 }
