@@ -1,6 +1,9 @@
 #pragma once
-	
+
+#include "Classes/Complex.hpp"
+#include "Classes/BigComplex.hpp"
 #include <cstdint>
+#include <vector>
 
 #define UNLIKELY [[unlikely]]
 
@@ -18,3 +21,4 @@ typedef struct {
 	uint64_t Iterations;
 } PlotResult;
 
+std::tuple<std::vector<Complex>, BigComplex> FindInitialRefPoint();

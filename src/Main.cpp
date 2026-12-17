@@ -27,7 +27,7 @@ int main() {
     while (true || napms(10)) {
 		erase();
 
-        DrawMandelbrot();
+        DrawFractal();
         HandleInput(getch());
     }
     endwin();

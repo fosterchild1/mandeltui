@@ -9,6 +9,8 @@
 std::vector<PlotResult> screenBuf;
 std::vector<chtype> drawBuf;
 
+int scrWidth, scrHeight;
+
 Color3 HSVToRGB(float h, float s, float v) {
 	// normalize hue
 	h = fmod(h, 360.0f);
@@ -56,12 +58,12 @@ void InitColors() {
         init_pair(i, i, i);
     }
 }
-void DrawBuffer(std::vector<PlotResult>& buf, int maxX, int maxY) {
+void DrawBuffer(std::vector<PlotResult>& buf) {
 	// draw one line at a time
-    for (int screenY = 0; screenY < maxY; screenY++) {
-		drawBuf.resize(maxX);	
-		for (int screenX = 0; screenX < maxX; screenX++) {
-            int idx = maxX * screenY + screenX;
+    for (int screenY = 0; screenY < scrHeight; screenY++) {
+		drawBuf.resize(scrWidth);	
+		for (int screenX = 0; screenX < scrWidth; screenX++) {
+            int idx = scrWidth * screenY + screenX;
             PlotResult result = buf[idx];
 
             int colorId = (result.Iterations % COLORS) + 2;
@@ -74,17 +76,20 @@ void DrawBuffer(std::vector<PlotResult>& buf, int maxX, int maxY) {
     }
 }
 
-void DrawMandelbrot() {
+void DrawFractal() {
     InitColors();
-    int maxX = 0, maxY = 0;
-    getmaxyx(stdscr, maxY, maxX);
+    getmaxyx(stdscr, scrHeight, scrWidth);
 
-	// plot
-	screenBuf.resize(maxX * maxY);
-	Mandelbrot::PlotBuffer(screenBuf, maxX, maxY);
+	// plot fractal
+	mpf_set_default_prec(log2(zoom.get_d()));
+
+	auto [refPoint, cRefApprox] = FindInitialRefPoint();
+	
+	screenBuf.resize(scrWidth * scrHeight);
+	Mandelbrot::PlotBuffer(screenBuf, refPoint, cRefApprox);
 
     // draw result
-    DrawBuffer(screenBuf, maxX, maxY);
+    DrawBuffer(screenBuf);
 
-    mvprintw(10, 10, "%.12f", zoom.get_d());
+    mvprintw(10, 10, "%.2f", zoom.get_d());
 }

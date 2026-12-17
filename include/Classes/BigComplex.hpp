@@ -50,12 +50,13 @@ struct BigComplex {
 
 
     // Subtraction
-    /*Complex& operator-=(const Complex& addend) {
-        real -= addend.real; imag -= addend.imag;
+    BigComplex& operator-=(const BigComplex& addend) {
+		mpf_sub(real, real, addend.real); 
+		mpf_sub(imag, imag, addend.imag);
         return *this;
     }
 
-    Complex& operator-=(const double& addend) {
+    /*BigComplex& operator-=(const double& addend) {
         real -= addend; return *this;
     }*/
 
@@ -77,6 +78,8 @@ struct BigComplex {
 
     friend BigComplex operator+(BigComplex a, const BigComplex& b) { return a += b; };
     friend BigComplex operator+(BigComplex a, const double& b) { return a += b; };
+    friend BigComplex operator-(BigComplex a, const BigComplex& b) { return a -= b; };
+    //friend BigComplex operator-(BigComplex a, const double& b) { return a -= b; };
     friend BigComplex operator*(BigComplex a, const BigComplex& b) { return a *= b; };
     friend BigComplex operator*(BigComplex a, const double& b) { return a *= b; };
 };

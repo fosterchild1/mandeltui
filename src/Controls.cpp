@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <gmpxx.h>
 
-static constexpr mp_bitcnt_t POS_ACCURACY = 256;
+static constexpr mp_bitcnt_t POS_ACCURACY = 512;
 static std::array<std::function<void()>, 512> bindFunctions;
 
 mpf_class posX(0, POS_ACCURACY); mpf_class posY(0, POS_ACCURACY);

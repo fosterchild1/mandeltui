@@ -1,11 +1,10 @@
 #include "Fractals/Mandelbrot.hpp"
 #include "Controls.hpp"
+#include "Draw.hpp"
 #include <gmp.h>
 #include <thread>
 
 using namespace Mandelbrot;
-
-static int maxX, maxY;
 
 inline constexpr void SetFlag(STEP_RESULT &flag, STEP_RESULT value) {
     flag = (flag > value ? flag : value);
@@ -40,23 +39,26 @@ inline void RecursiveStep(BigComplex &hare, const BigComplex &tortoise,
     }
 }
 
-PlotResult Mandelbrot::PlotApprox(const Complex& c, const Complex& cRef, 
-								  const std::vector<Complex>& referenceOrbit) {
+__attribute__((noinline))
+PlotResult Mandelbrot::PlotApprox(const Complex& delta, const std::vector<Complex>& referenceOrbit) {
 
     PlotResult result = {.Converge = false, .Iterations = 0};
-    if (c.MagnitudeSq() > 4.0) { return result; } 
+    //if (c.MagnitudeSq() > 4.0) { return result; } 
 
     uint64_t iter = std::min<uint64_t>(1000 + zoom.get_d() / 10, referenceOrbit.size());
 
     Complex eps = {0, 0}; // eps_0 = 0
-	Complex delta = c - cRef;
-
+	
 	for (uint64_t i = 0; i < iter; i++) {
-		double mag = (referenceOrbit[i] + eps).MagnitudeSq(); 
-		if (mag > 4.0) return result;
-		//if (mag < eps.MagnitudeSq()) {result.Converge = true; return result;}
+		// eps = Z * eps * 2 + eps^2 + delta;
+		// can be rewritten as eps(2Z + eps) + delta; for 1 single multiplication
+		//
+		Complex Ze = referenceOrbit[i] + eps;
+		if (Ze.MagnitudeSq() > 4.0) return result;
+		
+		eps *= (referenceOrbit[i]*2.0 + eps);
+		eps += delta;
 
-		eps = referenceOrbit[i]*eps*2.0 + eps*eps + delta;
 		result.Iterations++;
     }
 
@@ -98,63 +100,38 @@ PlotResult Mandelbrot::PlotHighPrec(BigComplex& c, std::vector<Complex>& referen
     return result;
 }
 
-void PlotLine(std::vector<PlotResult>& buf, int screenY, std::vector<Complex>& referenceOrbit, Complex& cRefApprox) {
-	int lineStartIdx = maxX * screenY;
+void PlotLine(std::vector<PlotResult>& buf, int screenY, std::vector<Complex>& referenceOrbit, BigComplex& cRefApprox) {
+	int lineStartIdx = scrWidth * screenY;
 
-	mpf_class realRatio = 1.0/maxX * 4.0 * TERM_FONT_RATIO / zoom;
-	mpf_class imagRatio = 1.0/maxY * 4.0 / zoom;
+	mpf_class realRatio = 1.0/scrWidth * 4.0 * TERM_FONT_RATIO / zoom;
+	mpf_class imagRatio = 1.0/scrHeight * 4.0 / zoom;
 
-    mpf_class imag = (screenY - maxY / 2.0) * imagRatio + posY;
-	mpf_class real = (0 - maxX / 2.0) * realRatio + posX;
+    mpf_class imag = (screenY - scrHeight / 2.0) * imagRatio + posY;
+	mpf_class real = (0 - scrWidth / 2.0) * realRatio + posX;
 
-    for (int screenX = 0; screenX < maxX; screenX++) {
+    for (int screenX = 0; screenX < scrWidth; screenX++) {
 		// get complex number
-		Complex c = {real.get_d(), imag.get_d()};
+		mpf_t deltaReal, deltaImag;
+		mpf_init(deltaReal); mpf_init(deltaImag);
 
-        PlotResult result = Mandelbrot::PlotApprox(c, cRefApprox, referenceOrbit);;
+		mpf_sub(deltaReal, real.get_mpf_t(), cRefApprox.real);
+		mpf_sub(deltaImag, imag.get_mpf_t(), cRefApprox.imag);
+		Complex delta = { mpf_get_d(deltaReal), mpf_get_d(deltaImag)};
+
+        PlotResult result = Mandelbrot::PlotApprox(delta, referenceOrbit);
         buf[lineStartIdx + screenX] = std::move(result);
 
 		real += realRatio;
     }
 }
-#include <iostream>
-void Mandelbrot::PlotBuffer(std::vector<PlotResult>& buf, int Xmax, int Ymax) {
-	maxX = Xmax; maxY = Ymax;
 
-	mpf_set_default_prec(log2(zoom.get_d()));
-	
+void Mandelbrot::PlotBuffer(std::vector<PlotResult>& buf, std::vector<Complex>& refPoint, BigComplex& cRefApprox) {
     // compute points
     std::vector<std::thread> threads = {};
-    threads.reserve(maxX);
+    threads.reserve(scrHeight);
 
-	uint64_t maxRefIteration = 0;
-	std::vector<Complex> refOrbit;
-	Complex cRefApprox = {0, 0};
-
-    for (int screenY = 0; screenY < maxY; screenY++) {
-		mpf_class realRatio = 1.0/maxX * 4.0 * TERM_FONT_RATIO / zoom;
-		mpf_class imagRatio = 1.0/maxY * 4.0 / zoom;
-
-		mpf_class imag = (screenY - maxY / 2.0) * imagRatio + posY;
-		mpf_class real = (0 - maxX / 2.0) * realRatio + posX;
-		
-		// reference orbit 
-		mpf_class realRef = real + realRatio * maxX/2;
-		BigComplex cRef = {0, 0};
-		mpf_set(cRef.real, realRef.get_mpf_t()); mpf_set(cRef.imag, imag.get_mpf_t());
-		Complex cRefApprox2 = {mpf_get_d(cRef.real), mpf_get_d(cRef.imag)};
-		std::vector<Complex> referenceOrbit = {{0, 0}, cRefApprox2};
-		PlotResult r = Mandelbrot::PlotHighPrec(cRef, referenceOrbit);
-		if (r.Iterations > maxRefIteration) {
-			maxRefIteration = r.Iterations;
-			refOrbit = std::move(referenceOrbit);
-			cRefApprox = cRefApprox2;
-		}
-    }
-
-	std::cout << maxRefIteration << '\n';
-	for (int screenY = 0; screenY < maxY; screenY++) {
-		std::thread t(PlotLine, std::ref(buf), screenY, std::ref(refOrbit), std::ref(cRefApprox));
+	for (int screenY = 0; screenY < scrHeight; screenY++) {
+		std::thread t(PlotLine, std::ref(buf), screenY, std::ref(refPoint), std::ref(cRefApprox));
         threads.emplace_back(std::move(t));
 	}
 
